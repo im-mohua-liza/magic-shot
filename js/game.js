@@ -1,0 +1,455 @@
+import { evaluatePour, applyPour, isSolved, cloneBottles } from './core/pourLogic.js';
+import { findHintMove } from './core/solver.js';
+import { generateLevel, starsForMoves, shuffleRemaining } from './core/levelGenerator.js';
+import { loadSave, writeSave, recordLevelResult, defaultSave } from './core/saveSystem.js';
+import { addCoins, spendCoins, REWARDS } from './core/currency.js';
+import { POWERS } from './core/powerUps.js';
+import { audio } from './audio/audioManager.js';
+import * as BV from './ui/bottleView.js';
+import * as Popups from './ui/popups.js';
+import { renderLevelMap } from './ui/levelMap.js';
+import { tutorial } from './ui/tutorial.js';
+
+let save = loadSave();
+let state = null; // active level runtime state
+let bottleEls = [];
+let confirmingReset = false;
+let resetConfirmTimer = null;
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
+  $(id).classList.add('active');
+}
+
+function updateCoinsDisplays() {
+  $('map-coins').textContent = save.coins;
+  $('game-coins').textContent = save.coins;
+}
+
+function updateMovesBanner() {
+  const best = save.completedLevels[state.levelDef.level];
+  $('moves-banner').textContent = best
+    ? `Moves: ${state.movesCount}  •  Best: ${best.bestMoves}`
+    : `Moves: ${state.movesCount}`;
+}
+
+function updateUndoButtonState() {
+  $('btn-undo').disabled = state.history.length === 0;
+}
+
+// ---------- Screen: Menu / Map ----------
+
+function goToMenu() {
+  showScreen('screen-menu');
+}
+
+function goToMap() {
+  updateCoinsDisplays();
+  renderLevelMap($('map-scroll'), save, startLevel);
+  showScreen('screen-map');
+}
+
+// ---------- Screen: Game ----------
+
+function startLevel(levelNum) {
+  save.currentLevel = levelNum;
+  writeSave(save);
+  showScreen('screen-game');
+  Popups.show('overlay-loading');
+
+  // Defer the (potentially heavy, for high-color levels) generation + validation
+  // one tick so the loading spinner actually gets to paint before we block the thread.
+  setTimeout(() => {
+    const levelDef = generateLevel(levelNum);
+    state = {
+      levelDef,
+      bottles: cloneBottles(levelDef.bottles),
+      history: [],
+      movesCount: 0,
+      selectedIndex: null,
+      colorBreakArmed: false,
+      colorVisionPickMode: false,
+      powerFlags: { extraBottleUsed: false, colorBreakUsed: false, magicShuffleUsed: false },
+    };
+    renderGameScreen();
+    Popups.hide('overlay-loading');
+
+    if (levelNum === 1 && !save.tutorialSeen) {
+      setTimeout(() => tutorial.start(levelDef, $('board'), () => {
+        save.tutorialSeen = true;
+        writeSave(save);
+      }), 500);
+    }
+  }, 30);
+}
+
+function renderGameScreen() {
+  $('game-level-label').textContent = `Level ${state.levelDef.level}`;
+  $('world-banner').textContent = state.levelDef.world;
+  updateMovesBanner();
+  updateCoinsDisplays();
+  bottleEls = BV.renderBoard($('board'), state.bottles, state.levelDef.capacity, handleBottleClick);
+  updateUndoButtonState();
+}
+
+function handleBottleClick(idx) {
+  if (state.colorVisionPickMode) {
+    resolveColorVisionPick(idx);
+    return;
+  }
+
+  if (state.selectedIndex === null) {
+    if (state.bottles[idx].length === 0) return; // nothing to pour from an empty bottle
+    state.selectedIndex = idx;
+    BV.setSelected(bottleEls[idx], true);
+    audio.select();
+    tutorial.notify({ selectedIndex: idx, lastMove: null });
+    return;
+  }
+
+  if (state.selectedIndex === idx) {
+    BV.setSelected(bottleEls[idx], false);
+    state.selectedIndex = null;
+    return;
+  }
+
+  const from = state.selectedIndex;
+  const to = idx;
+  const evalResult = evaluatePour(state.bottles, state.levelDef.capacity, from, to, {
+    ignoreColorMatch: state.colorBreakArmed,
+  });
+
+  BV.setSelected(bottleEls[from], false);
+  state.selectedIndex = null;
+
+  if (!evalResult.valid) {
+    BV.shakeBottle(bottleEls[to]);
+    audio.invalid();
+    return;
+  }
+
+  performPour(from, to, evalResult);
+}
+
+async function performPour(from, to, evalResult) {
+  audio.pour();
+  const usedColorBreak = state.colorBreakArmed;
+  await BV.playPourEffect(bottleEls[from], bottleEls[to], evalResult.color);
+
+  state.history.push({ bottles: cloneBottles(state.bottles), movesCount: state.movesCount, colorBreakArmed: state.colorBreakArmed });
+  const { bottles: next } = applyPour(state.bottles, state.levelDef.capacity, from, to, {
+    ignoreColorMatch: usedColorBreak,
+  });
+  state.bottles = next;
+  state.movesCount += 1;
+  if (usedColorBreak) state.colorBreakArmed = false;
+
+  BV.syncBottleSlots(bottleEls[from], state.bottles[from], state.levelDef.capacity);
+  BV.syncBottleSlots(bottleEls[to], state.bottles[to], state.levelDef.capacity);
+  const filledInDest = bottleEls[to].querySelectorAll('.liquid-slot.filled');
+  const lastFilled = filledInDest[filledInDest.length - 1];
+  if (lastFilled) lastFilled.classList.add('pop-in');
+
+  updateMovesBanner();
+  updateUndoButtonState();
+  tutorial.notify({ selectedIndex: null, lastMove: { from, to } });
+
+  if (isSolved(state.bottles, state.levelDef.capacity)) {
+    setTimeout(onLevelSolved, 450);
+  }
+}
+
+function undo() {
+  if (state.history.length === 0) return;
+  const prev = state.history.pop();
+  state.bottles = prev.bottles;
+  state.movesCount = prev.movesCount;
+  state.colorBreakArmed = prev.colorBreakArmed;
+  if (state.selectedIndex !== null) {
+    BV.setSelected(bottleEls[state.selectedIndex], false);
+    state.selectedIndex = null;
+  }
+  bottleEls = BV.renderBoard($('board'), state.bottles, state.levelDef.capacity, handleBottleClick);
+  updateMovesBanner();
+  updateUndoButtonState();
+  audio.buttonClick();
+}
+
+function magicUndo() {
+  if (!spendCoins(save, POWERS.magicUndo.cost)) {
+    Popups.toast('Not enough coins');
+    return;
+  }
+  let steps = 0;
+  while (state.history.length > 0 && steps < 3) {
+    const prev = state.history.pop();
+    state.bottles = prev.bottles;
+    state.movesCount = prev.movesCount;
+    state.colorBreakArmed = prev.colorBreakArmed;
+    steps++;
+  }
+  if (state.selectedIndex !== null) state.selectedIndex = null;
+  bottleEls = BV.renderBoard($('board'), state.bottles, state.levelDef.capacity, handleBottleClick);
+  updateMovesBanner();
+  updateUndoButtonState();
+  updateCoinsDisplays();
+  audio.hint();
+  Popups.toast(`Magic Undo rewound ${steps} move${steps === 1 ? '' : 's'}!`);
+}
+
+function openRestartConfirm() {
+  Popups.show('overlay-restart');
+}
+
+function confirmRestart() {
+  Popups.hide('overlay-restart');
+  state.bottles = cloneBottles(state.levelDef.bottles);
+  state.history = [];
+  state.movesCount = 0;
+  state.selectedIndex = null;
+  state.colorBreakArmed = false;
+  state.colorVisionPickMode = false;
+  state.powerFlags = { extraBottleUsed: false, colorBreakUsed: false, magicShuffleUsed: false };
+  bottleEls = BV.renderBoard($('board'), state.bottles, state.levelDef.capacity, handleBottleClick);
+  updateMovesBanner();
+  updateUndoButtonState();
+  audio.buttonClick();
+}
+
+function useHint() {
+  if (!spendCoins(save, POWERS.hint.cost)) {
+    Popups.toast('Not enough coins for a hint');
+    return;
+  }
+  const move = findHintMove(state.bottles, state.levelDef.capacity);
+  updateCoinsDisplays();
+  if (!move) {
+    Popups.toast('No helpful move found');
+    return;
+  }
+  audio.hint();
+  BV.setHintGlow(bottleEls[move.from], true);
+  BV.setHintGlow(bottleEls[move.to], true);
+  setTimeout(() => {
+    BV.setHintGlow(bottleEls[move.from], false);
+    BV.setHintGlow(bottleEls[move.to], false);
+  }, 2400);
+}
+
+// ---------- Magic Powers ----------
+
+function openPowersMenu() {
+  const list = $('powers-list');
+  list.innerHTML = '';
+  ['colorVision', 'extraBottle', 'colorBreak', 'magicShuffle', 'magicUndo'].forEach((id) => {
+    const def = POWERS[id];
+    const used = def.oncePerLevel && state.powerFlags[`${id}Used`];
+    const disabled = used || (id === 'magicUndo' && state.history.length === 0);
+    const row = document.createElement('button');
+    row.className = 'power-row';
+    row.disabled = disabled;
+    row.innerHTML = `
+      <div class="power-info">
+        <span class="power-name">${def.name}</span>
+        <span class="power-desc">${used ? 'Already used this level' : def.description}</span>
+      </div>
+      <span class="power-cost">${used ? '✓' : def.cost + 'c'}</span>`;
+    row.addEventListener('click', () => {
+      Popups.hide('overlay-powers');
+      if (id === 'magicUndo') magicUndo();
+      else usePower(id);
+    });
+    list.appendChild(row);
+  });
+  Popups.show('overlay-powers');
+}
+
+function usePower(id) {
+  const def = POWERS[id];
+  if (def.oncePerLevel && state.powerFlags[`${id}Used`]) return;
+  if (!spendCoins(save, def.cost)) {
+    Popups.toast('Not enough coins');
+    return;
+  }
+  updateCoinsDisplays();
+  audio.buttonClick();
+
+  if (id === 'colorVision') {
+    state.colorVisionPickMode = true;
+    Popups.toast('Tap any bottle to reveal all its matches');
+    return;
+  }
+
+  if (id === 'extraBottle') {
+    state.powerFlags.extraBottleUsed = true;
+    state.bottles.push([]);
+    bottleEls = BV.renderBoard($('board'), state.bottles, state.levelDef.capacity, handleBottleClick);
+    Popups.toast('A temporary bottle has appeared!');
+    return;
+  }
+
+  if (id === 'colorBreak') {
+    state.powerFlags.colorBreakUsed = true;
+    state.colorBreakArmed = true;
+    Popups.toast('Color Break armed — your next pour ignores color matching!');
+    return;
+  }
+
+  if (id === 'magicShuffle') {
+    state.powerFlags.magicShuffleUsed = true;
+    state.bottles = shuffleRemaining(state.bottles, state.levelDef.capacity);
+    state.history = [];
+    state.selectedIndex = null;
+    bottleEls = BV.renderBoard($('board'), state.bottles, state.levelDef.capacity, handleBottleClick);
+    updateMovesBanner();
+    updateUndoButtonState();
+    Popups.toast('The puzzle has been magically reshuffled!');
+  }
+}
+
+function resolveColorVisionPick(idx) {
+  state.colorVisionPickMode = false;
+  const bottle = state.bottles[idx];
+  if (bottle.length === 0) {
+    Popups.toast('That bottle is empty — pick one with magic in it');
+    return;
+  }
+  const color = bottle[bottle.length - 1];
+  bottleEls.forEach((el, i) => {
+    const has = state.bottles[i].includes(color);
+    BV.setColorVisionGlow(el, has);
+  });
+  setTimeout(() => bottleEls.forEach((el) => BV.setColorVisionGlow(el, false)), 2600);
+}
+
+// ---------- Level complete ----------
+
+function onLevelSolved() {
+  audio.levelComplete();
+  BV.celebrationBurst($('confetti-layer'));
+
+  const { level, parMoves } = state.levelDef;
+  const stars = starsForMoves(state.movesCount, parMoves);
+  const coinsEarned = Popups.computeCoinsEarned(stars);
+  addCoins(save, coinsEarned);
+  recordLevelResult(save, level, stars, state.movesCount);
+  updateCoinsDisplays();
+
+  setTimeout(() => {
+    audio.star();
+    audio.coin();
+    const best = save.completedLevels[level];
+    Popups.renderLevelComplete({ stars, moves: state.movesCount, best: best.bestMoves, coins: coinsEarned });
+  }, 250);
+}
+
+// ---------- Settings ----------
+
+function openSettings() {
+  Popups.applySettingsToggles(save);
+  Popups.show('overlay-settings');
+}
+
+function toggleMusic() {
+  save.settings.music = !save.settings.music;
+  audio.setMusic(save.settings.music);
+  Popups.applySettingsToggles(save);
+  writeSave(save);
+}
+
+function toggleSfx() {
+  save.settings.sfx = !save.settings.sfx;
+  audio.setSfx(save.settings.sfx);
+  Popups.applySettingsToggles(save);
+  writeSave(save);
+}
+
+function handleResetProgress() {
+  const btn = $('btn-reset-progress');
+  if (!confirmingReset) {
+    confirmingReset = true;
+    btn.textContent = 'Tap again to confirm';
+    resetConfirmTimer = setTimeout(() => {
+      confirmingReset = false;
+      btn.textContent = 'Reset Progress';
+    }, 3000);
+    return;
+  }
+  clearTimeout(resetConfirmTimer);
+  confirmingReset = false;
+  btn.textContent = 'Reset Progress';
+  save = defaultSave();
+  writeSave(save);
+  Popups.hide('overlay-settings');
+  updateCoinsDisplays();
+  Popups.toast('Progress reset');
+  goToMenu();
+}
+
+// ---------- Daily reward ----------
+
+function openDaily() {
+  Popups.renderDailyChest(save);
+  Popups.show('overlay-daily');
+}
+
+function claimDaily() {
+  const today = new Date().toDateString();
+  if (save.dailyReward.lastClaimISO === today) return;
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const wasConsecutive = save.dailyReward.lastClaimISO === yesterday.toDateString();
+  const newCount = wasConsecutive ? (save.dailyReward.streak || 0) + 1 : 1;
+  save.dailyReward.streak = newCount;
+  save.dailyReward.lastClaimISO = today;
+  const dayIdx = (newCount - 1) % 7;
+  const coins = REWARDS.dailyByStreakDay[dayIdx];
+  addCoins(save, coins);
+  writeSave(save);
+  audio.coin();
+  updateCoinsDisplays();
+  Popups.renderDailyChest(save);
+  Popups.toast(`+${coins} coins claimed!`);
+}
+
+// ---------- Wiring ----------
+
+export function init() {
+  $('btn-play').addEventListener('click', () => { audio.unlock(); audio.buttonClick(); goToMap(); });
+  $('btn-daily').addEventListener('click', () => { audio.unlock(); openDaily(); });
+  $('btn-settings-menu').addEventListener('click', openSettings);
+
+  $('btn-map-back').addEventListener('click', goToMenu);
+  $('btn-settings-map').addEventListener('click', openSettings);
+
+  $('btn-game-back').addEventListener('click', goToMap);
+  $('btn-settings-game').addEventListener('click', openSettings);
+
+  $('btn-undo').addEventListener('click', undo);
+  $('btn-hint').addEventListener('click', useHint);
+  $('btn-restart').addEventListener('click', openRestartConfirm);
+  $('btn-restart-cancel').addEventListener('click', () => Popups.hide('overlay-restart'));
+  $('btn-restart-confirm').addEventListener('click', confirmRestart);
+  $('btn-power').addEventListener('click', openPowersMenu);
+  $('btn-powers-close').addEventListener('click', () => Popups.hide('overlay-powers'));
+
+  $('btn-replay').addEventListener('click', () => { Popups.hide('overlay-complete'); startLevel(state.levelDef.level); });
+  $('btn-next').addEventListener('click', () => { Popups.hide('overlay-complete'); startLevel(state.levelDef.level + 1); });
+
+  $('btn-settings-close').addEventListener('click', () => Popups.hide('overlay-settings'));
+  $('toggle-music').addEventListener('click', toggleMusic);
+  $('toggle-sfx').addEventListener('click', toggleSfx);
+  $('btn-reset-progress').addEventListener('click', handleResetProgress);
+
+  $('btn-daily-close').addEventListener('click', () => Popups.hide('overlay-daily'));
+  $('btn-daily-claim').addEventListener('click', claimDaily);
+
+  window.addEventListener('resize', () => tutorial.reposition());
+
+  audio.setMusic(save.settings.music);
+  audio.setSfx(save.settings.sfx);
+
+  goToMenu();
+}
