@@ -1,15 +1,4 @@
-import { worldNameForLevel, WORLDS } from '../core/levelGenerator.js';
-
-function worldLabel(level) {
-  const cycle = Math.floor((level - 1) / (WORLDS.length * 10));
-  const name = worldNameForLevel(level);
-  return cycle > 0 ? `${name} ${toRoman(cycle + 1)}` : name;
-}
-
-function toRoman(n) {
-  const map = ['', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
-  return map[n] || `x${n}`;
-}
+import { worldLabelForLevel } from '../core/levelGenerator.js';
 
 export function renderLevelMap(container, save, onSelectLevel) {
   container.innerHTML = '';
@@ -18,7 +7,7 @@ export function renderLevelMap(container, save, onSelectLevel) {
   let path = null;
 
   for (let level = 1; level <= visibleUpTo; level++) {
-    const world = worldLabel(level);
+    const world = worldLabelForLevel(level);
     if (world !== lastWorld) {
       const header = document.createElement('div');
       header.className = 'world-header';
@@ -63,6 +52,11 @@ export function renderLevelMap(container, save, onSelectLevel) {
     wrap.appendChild(stars);
     path.appendChild(wrap);
   }
+
+  const more = document.createElement('div');
+  more.className = 'map-more';
+  more.textContent = 'More levels unlock as you play. They never run out!';
+  container.appendChild(more);
 
   // Auto-scroll near the player's current frontier level.
   requestAnimationFrame(() => {

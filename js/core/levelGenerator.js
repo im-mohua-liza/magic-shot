@@ -14,12 +14,25 @@ export const WORLDS = [
   'Celestial Realm',
 ];
 
+export const LEVELS_PER_WORLD = 10;
+
+// Worlds loop forever: level 61 starts Mystic Forest again as "Mystic Forest II".
 export function worldIndexForLevel(level) {
-  return Math.min(Math.floor((level - 1) / 10), WORLDS.length - 1);
+  return Math.floor((level - 1) / LEVELS_PER_WORLD) % WORLDS.length;
 }
 
 export function worldNameForLevel(level) {
   return WORLDS[worldIndexForLevel(level)];
+}
+
+const ROMAN = ['', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+
+// Name shown to players, with a round number after the first lap ("Fire Realm III").
+export function worldLabelForLevel(level) {
+  const lap = Math.floor((level - 1) / (WORLDS.length * LEVELS_PER_WORLD));
+  const name = worldNameForLevel(level);
+  if (lap === 0) return name;
+  return `${name} ${ROMAN[lap] || lap + 1}`;
 }
 
 // Seeded PRNG (mulberry32) so a given level number always produces the same puzzle.
@@ -100,7 +113,7 @@ export function generateLevel(level) {
     if (best) {
       return {
         level,
-        world: worldNameForLevel(level),
+        world: worldLabelForLevel(level),
         worldIndex: worldIndexForLevel(level),
         capacity: CAPACITY,
         colors: paletteSlice(numColors).map((c) => c.id),
@@ -128,7 +141,7 @@ function trivialFallbackLevel(level, numColors) {
   }
   return {
     level,
-    world: worldNameForLevel(level),
+    world: worldLabelForLevel(level),
     worldIndex: worldIndexForLevel(level),
     capacity: CAPACITY,
     colors,
