@@ -642,3 +642,37 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 
 ::-webkit-scrollbar { width: 6px; }
 ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 4px; }
+
+/* ---------- WORLD SCENES (painted backdrop per world) ---------- */
+.world-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+#screen-game > *:not(.world-scene) { position: relative; z-index: 1; }
+#screen-game > .hud { z-index: 2; }
+.scene-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* Darkens the middle band where the bottles sit, so they always stand out. */
+.scene-shade {
+  position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(5,4,13,0.1) 0%, rgba(5,4,13,0.35) 30%, rgba(5,4,13,0.38) 60%, rgba(5,4,13,0.08) 82%, rgba(5,4,13,0.3) 100%);
+}
+.scene-dots { position: absolute; inset: 0; }
+.scene-dot { position: absolute; border-radius: 50%; animation-iteration-count: infinite; animation-timing-function: ease-in-out; }
+.scene-dot.firefly { width: 5px; height: 5px; background: #e6ff7a; box-shadow: 0 0 10px 3px rgba(214,255,90,0.7); animation-name: fireflyDrift; }
+.scene-dot.sparkle { width: 4px; height: 4px; background: #c9f4ff; box-shadow: 0 0 8px 2px rgba(150,220,255,0.8); animation-name: twinkle; }
+.scene-dot.bubble { width: 9px; height: 9px; border: 1.5px solid rgba(190,235,255,0.6); background: rgba(190,235,255,0.08); animation-name: bubbleRise; animation-timing-function: linear; }
+.scene-dot.ember { width: 4px; height: 4px; background: #ffb24a; box-shadow: 0 0 8px 2px rgba(255,120,40,0.8); animation-name: emberRise; animation-timing-function: linear; }
+.scene-dot.twinkle { width: 3px; height: 3px; background: #fff; box-shadow: 0 0 6px 2px rgba(255,255,255,0.7); animation-name: twinkle; }
+@keyframes fireflyDrift {
+  0%, 100% { transform: translate(0, 0); opacity: 0.2; }
+  25% { transform: translate(14px, -10px); opacity: 1; }
+  50% { transform: translate(-6px, -22px); opacity: 0.4; }
+  75% { transform: translate(-16px, -6px); opacity: 0.9; }
+}
+@keyframes twinkle { 0%, 100% { opacity: 0.15; transform: scale(0.6); } 50% { opacity: 1; transform: scale(1.2); } }
+@keyframes bubbleRise { 0% { transform: translate(0, 60px); opacity: 0; } 15% { opacity: 0.9; } 100% { transform: translate(10px, -260px); opacity: 0; } }
+@keyframes emberRise { 0% { transform: translate(0, 40px); opacity: 0; } 20% { opacity: 1; } 100% { transform: translate(-14px, -240px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .scene-dot { animation: none; opacity: 0.6; } }

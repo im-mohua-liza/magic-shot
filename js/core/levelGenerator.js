@@ -101,6 +101,7 @@ export function generateLevel(level) {
       return {
         level,
         world: worldNameForLevel(level),
+        worldIndex: worldIndexForLevel(level),
         capacity: CAPACITY,
         colors: paletteSlice(numColors).map((c) => c.id),
         bottles: best.candidate,
@@ -128,6 +129,7 @@ function trivialFallbackLevel(level, numColors) {
   return {
     level,
     world: worldNameForLevel(level),
+    worldIndex: worldIndexForLevel(level),
     capacity: CAPACITY,
     colors,
     bottles,

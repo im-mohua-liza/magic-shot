@@ -9,6 +9,7 @@ import * as BV from './ui/bottleView.js';
 import * as Popups from './ui/popups.js';
 import { renderLevelMap } from './ui/levelMap.js';
 import { tutorial } from './ui/tutorial.js';
+import { setWorldScene } from './ui/worldScene.js';
 
 let save = loadSave();
 let state = null; // active level runtime state
@@ -88,6 +89,7 @@ function startLevel(levelNum) {
 function renderGameScreen() {
   $('game-level-label').textContent = `Level ${state.levelDef.level}`;
   $('world-banner').textContent = state.levelDef.world;
+  setWorldScene($('world-scene'), state.levelDef.worldIndex);
   updateMovesBanner();
   updateCoinsDisplays();
   bottleEls = BV.renderBoard($('board'), state.bottles, state.levelDef.capacity, handleBottleClick);
