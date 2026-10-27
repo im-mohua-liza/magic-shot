@@ -7,6 +7,7 @@ import { POWERS } from './core/powerUps.js';
 import { audio } from './audio/audioManager.js';
 import * as BV from './ui/bottleView.js';
 import { colorInfo } from './core/colors.js';
+import { track, offerReward } from './core/stratosHooks.js';
 import * as Popups from './ui/popups.js';
 import { renderLevelMap } from './ui/levelMap.js';
 import { tutorial } from './ui/tutorial.js';
@@ -79,6 +80,7 @@ function startLevel(levelNum) {
     };
     renderGameScreen();
     Popups.hide('overlay-loading');
+    track('level_start', { level: levelNum, world: levelDef.world });
 
     if (levelNum === 1 && !save.tutorialSeen) {
       setTimeout(() => tutorial.start(levelDef, $('board'), () => {
@@ -210,6 +212,7 @@ function openRestartConfirm() {
 
 function confirmRestart() {
   Popups.hide('overlay-restart');
+  track('level_restart', { level: state.levelDef.level, moves: state.movesCount });
   state.bottles = cloneBottles(state.levelDef.bottles);
   state.history = [];
   state.movesCount = 0;
@@ -225,11 +228,15 @@ function confirmRestart() {
 
 function useHint() {
   if (!spendCoins(save, POWERS.hint.cost)) {
-    Popups.toast('Not enough coins for a hint');
+    offerFreeHelp('hint');
     return;
   }
-  const move = findHintMove(state.bottles, state.levelDef.capacity);
   updateCoinsDisplays();
+  showHint();
+}
+
+function showHint() {
+  const move = findHintMove(state.bottles, state.levelDef.capacity);
   if (!move) {
     Popups.toast('No helpful move found');
     return;
@@ -275,7 +282,8 @@ function usePower(id) {
   const def = POWERS[id];
   if (def.oncePerLevel && state.powerFlags[`${id}Used`]) return;
   if (!spendCoins(save, def.cost)) {
-    Popups.toast('Not enough coins');
+    if (id === 'extraBottle') offerFreeHelp('extraBottle');
+    else Popups.toast('Not enough coins');
     return;
   }
   updateCoinsDisplays();
@@ -288,10 +296,7 @@ function usePower(id) {
   }
 
   if (id === 'extraBottle') {
-    state.powerFlags.extraBottleUsed = true;
-    state.bottles.push([]);
-    bottleEls = BV.renderBoard($('board'), state.bottles, state.levelDef.capacity, handleBottleClick);
-    Popups.toast('A temporary bottle has appeared!');
+    addExtraBottle();
     return;
   }
 
@@ -312,6 +317,41 @@ function usePower(id) {
     updateUndoButtonState();
     Popups.toast('The puzzle has been magically reshuffled!');
   }
+}
+
+function addExtraBottle() {
+  state.powerFlags.extraBottleUsed = true;
+  state.bottles.push([]);
+  bottleEls = BV.renderBoard($('board'), state.bottles, state.levelDef.capacity, handleBottleClick);
+  Popups.toast('A temporary bottle has appeared!');
+}
+
+// ---------- Free help when out of coins (rewarded moment) ----------
+
+let pendingHelp = null;
+
+function offerFreeHelp(kind) {
+  pendingHelp = kind;
+  const isHint = kind === 'hint';
+  $('reward-text').textContent = isHint
+    ? 'Get a free hint to keep going!'
+    : 'Get a free extra bottle to keep going!';
+  $('btn-reward-yes').textContent = isHint ? 'FREE HINT' : 'FREE BOTTLE';
+  track('reward_offered', { level: state.levelDef.level, reward: kind });
+  Popups.show('overlay-reward');
+}
+
+function takeFreeHelp() {
+  const kind = pendingHelp;
+  pendingHelp = null;
+  Popups.hide('overlay-reward');
+  if (!kind || !state) return;
+  offerReward(() => {
+    track('reward_taken', { level: state.levelDef.level, reward: kind });
+    audio.buttonClick();
+    if (kind === 'hint') showHint();
+    else if (!state.powerFlags.extraBottleUsed) addExtraBottle();
+  });
 }
 
 function resolveColorVisionPick(idx) {
@@ -341,6 +381,7 @@ function onLevelSolved() {
   addCoins(save, coinsEarned);
   recordLevelResult(save, level, stars, state.movesCount);
   lastResult = { level, moves: state.movesCount, stars };
+  track('level_complete', { level, moves: state.movesCount, stars });
   updateCoinsDisplays();
 
   setTimeout(() => {
@@ -557,6 +598,8 @@ export function init() {
   $('btn-powers-close').addEventListener('click', () => Popups.hide('overlay-powers'));
 
   $('btn-share').addEventListener('click', shareResult);
+  $('btn-reward-yes').addEventListener('click', takeFreeHelp);
+  $('btn-reward-no').addEventListener('click', () => { pendingHelp = null; Popups.hide('overlay-reward'); });
   $('btn-replay').addEventListener('click', () => { Popups.hide('overlay-complete'); startLevel(state.levelDef.level); });
   $('btn-next').addEventListener('click', () => { Popups.hide('overlay-complete'); startLevel(state.levelDef.level + 1); });
 
