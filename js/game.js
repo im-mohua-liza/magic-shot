@@ -6,10 +6,12 @@ import { addCoins, spendCoins, REWARDS } from './core/currency.js';
 import { POWERS } from './core/powerUps.js';
 import { audio } from './audio/audioManager.js';
 import * as BV from './ui/bottleView.js';
+import { colorInfo } from './core/colors.js';
 import * as Popups from './ui/popups.js';
 import { renderLevelMap } from './ui/levelMap.js';
 import { tutorial } from './ui/tutorial.js';
 import { setWorldScene } from './ui/worldScene.js';
+import { BOTTLE_STYLES, COLOR_SETS, ensureStyles, findItem, applyStyles } from './core/styles.js';
 
 let save = loadSave();
 let state = null; // active level runtime state
@@ -384,6 +386,7 @@ function handleResetProgress() {
   btn.textContent = 'Reset Progress';
   save = defaultSave();
   writeSave(save);
+  applyStyles(save);
   Popups.hide('overlay-settings');
   updateCoinsDisplays();
   Popups.toast('Progress reset');
@@ -416,12 +419,84 @@ function claimDaily() {
   Popups.toast(`+${coins} coins claimed!`);
 }
 
+// ---------- Styles (bottle shapes + colour sets) ----------
+
+function styleBadge(item, st, key) {
+  if (st[key] === item.id) return '<span class="style-badge using">Using ✓</span>';
+  if (st.owned.includes(item.id)) return '<span class="style-badge owned">Tap to use</span>';
+  return `<span class="style-badge price"><span class="coin-dot"></span>${item.price}</span>`;
+}
+
+function bottlePreview(id) {
+  const slots = ['FIRE', 'OCEAN', 'NATURE', 'LIGHTNING']
+    .map((c) => {
+      const info = colorInfo(c);
+      return `<div class="liquid-slot filled" style="background:linear-gradient(135deg, ${info.light}, ${info.base})"></div>`;
+    })
+    .join('');
+  return `<div class="style-preview bottle-${id}"><div class="bottle"><div class="bottle-neck"></div><div class="bottle-body">${slots}</div></div></div>`;
+}
+
+function colorsPreview(set) {
+  const dots = Object.values(set.colors)
+    .map((c) => `<span class="swatch" style="background:linear-gradient(135deg, ${c[1]}, ${c[0]})"></span>`)
+    .join('');
+  return `<div class="swatches">${dots}</div>`;
+}
+
+function renderStyles() {
+  const st = ensureStyles(save);
+  $('styles-coins').textContent = save.coins;
+  const fill = (el, items, kind, key, preview) => {
+    el.innerHTML = '';
+    items.forEach((item) => {
+      const card = document.createElement('button');
+      card.className = 'style-card' + (st[key] === item.id ? ' active' : '');
+      card.innerHTML = `${preview(item)}<span class="style-name">${item.name}</span>${styleBadge(item, st, key)}`;
+      card.addEventListener('click', () => pickStyle(kind, item.id));
+      el.appendChild(card);
+    });
+  };
+  fill($('styles-bottles'), BOTTLE_STYLES, 'bottle', 'bottle', (it) => bottlePreview(it.id));
+  fill($('styles-colors'), COLOR_SETS, 'colors', 'colors', colorsPreview);
+}
+
+function openStyles() {
+  renderStyles();
+  Popups.show('overlay-styles');
+}
+
+function pickStyle(kind, id) {
+  const st = ensureStyles(save);
+  const item = findItem(kind, id);
+  if (!st.owned.includes(id)) {
+    if (!spendCoins(save, item.price)) {
+      audio.invalid();
+      Popups.toast(`You need ${item.price - save.coins} more coins`);
+      return;
+    }
+    st.owned.push(id);
+    audio.coin();
+    Popups.toast(`${item.name} unlocked!`);
+  } else {
+    audio.buttonClick();
+  }
+  if (kind === 'bottle') st.bottle = id;
+  else st.colors = id;
+  writeSave(save);
+  applyStyles(save);
+  updateCoinsDisplays();
+  renderStyles();
+}
+
 // ---------- Wiring ----------
 
 export function init() {
   $('btn-play').addEventListener('click', () => { audio.unlock(); audio.buttonClick(); goToMap(); });
   $('btn-daily').addEventListener('click', () => { audio.unlock(); openDaily(); });
   $('btn-settings-menu').addEventListener('click', openSettings);
+  $('btn-styles').addEventListener('click', () => { audio.unlock(); audio.buttonClick(); openStyles(); });
+  $('btn-styles-close').addEventListener('click', () => Popups.hide('overlay-styles'));
 
   $('btn-map-back').addEventListener('click', goToMenu);
   $('btn-settings-map').addEventListener('click', openSettings);
@@ -452,6 +527,7 @@ export function init() {
 
   audio.setMusic(save.settings.music);
   audio.setSfx(save.settings.sfx);
+  applyStyles(save);
 
   goToMenu();
 }

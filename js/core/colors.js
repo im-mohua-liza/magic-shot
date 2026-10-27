@@ -12,8 +12,18 @@ export const PALETTE = [
 
 const BY_ID = Object.fromEntries(PALETTE.map((c) => [c.id, c]));
 
+// Active colour set (from the Styles screen). Maps id -> [base, light, glow].
+let activeSet = null;
+
+export function setColorSet(colors) {
+  activeSet = colors || null;
+}
+
 export function colorInfo(id) {
-  return BY_ID[id];
+  const c = BY_ID[id];
+  const o = activeSet && activeSet[id];
+  if (!o) return c;
+  return { ...c, base: o[0], light: o[1], glow: o[2] };
 }
 
 export function paletteSlice(n) {
