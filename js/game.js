@@ -20,6 +20,14 @@ let bottleEls = [];
 let confirmingReset = false;
 let lastResult = null; // { level, moves, stars } for the Share button
 let resetConfirmTimer = null;
+let pouring = false; // a pour animation is playing; bottle taps wait
+let boardVersion = 0; // goes up whenever the board is rebuilt (undo, restart...)
+
+function renderBoardNow() {
+  boardVersion += 1;
+  pouring = false;
+  return BV.renderBoard($('board'), state.bottles, state.levelDef.capacity, handleBottleClick);
+}
 
 const $ = (id) => document.getElementById(id);
 
@@ -97,11 +105,12 @@ function renderGameScreen() {
   setWorldScene($('world-scene'), state.levelDef.worldIndex);
   updateMovesBanner();
   updateCoinsDisplays();
-  bottleEls = BV.renderBoard($('board'), state.bottles, state.levelDef.capacity, handleBottleClick);
+  bottleEls = renderBoardNow();
   updateUndoButtonState();
 }
 
 function handleBottleClick(idx) {
+  if (pouring) return;
   if (state.colorVisionPickMode) {
     resolveColorVisionPick(idx);
     return;
@@ -111,6 +120,7 @@ function handleBottleClick(idx) {
     if (state.bottles[idx].length === 0) return; // nothing to pour from an empty bottle
     state.selectedIndex = idx;
     BV.setSelected(bottleEls[idx], true);
+    BV.playSelectSwirl(bottleEls[idx]);
     audio.select();
     tutorial.notify({ selectedIndex: idx, lastMove: null });
     return;
@@ -141,10 +151,39 @@ function handleBottleClick(idx) {
 }
 
 async function performPour(from, to, evalResult) {
-  audio.pour();
   const usedColorBreak = state.colorBreakArmed;
-  await BV.playPourEffect(bottleEls[from], bottleEls[to], evalResult.color);
+  const cap = state.levelDef.capacity;
+  const version = boardVersion;
+  const toWasDone = BV.isBottleComplete(state.bottles[to], cap);
+  const fromLen = state.bottles[from].length;
+  const toLen = state.bottles[to].length;
+  let solved = false;
+  pouring = true;
+  audio.whoosh();
+  await BV.playPourEffect(bottleEls[from], bottleEls[to], {
+    color: evalResult.color,
+    amount: evalResult.amount,
+    fromLen,
+    toLen,
+    onStream: (ms) => audio.pourStream(ms, toLen / cap, (toLen + evalResult.amount) / cap),
+    onPoured: () => {
+      if (version !== boardVersion) return; // board was rebuilt mid-pour
+      solved = applyPourMove(from, to, usedColorBreak);
+      if (!toWasDone && BV.isBottleComplete(state.bottles[to], cap)) {
+        BV.playBottleComplete(bottleEls[to], state.bottles[to][0]);
+        audio.bottleComplete();
+      }
+    },
+  });
+  if (version !== boardVersion) return;
+  if (solved) {
+    setTimeout(onLevelSolved, 650);
+    return; // stay locked: the level is won
+  }
+  pouring = false;
+}
 
+function applyPourMove(from, to, usedColorBreak) {
   state.history.push({ bottles: cloneBottles(state.bottles), movesCount: state.movesCount, colorBreakArmed: state.colorBreakArmed });
   const { bottles: next } = applyPour(state.bottles, state.levelDef.capacity, from, to, {
     ignoreColorMatch: usedColorBreak,
@@ -155,17 +194,12 @@ async function performPour(from, to, evalResult) {
 
   BV.syncBottleSlots(bottleEls[from], state.bottles[from], state.levelDef.capacity);
   BV.syncBottleSlots(bottleEls[to], state.bottles[to], state.levelDef.capacity);
-  const filledInDest = bottleEls[to].querySelectorAll('.liquid-slot.filled');
-  const lastFilled = filledInDest[filledInDest.length - 1];
-  if (lastFilled) lastFilled.classList.add('pop-in');
 
   updateMovesBanner();
   updateUndoButtonState();
   tutorial.notify({ selectedIndex: null, lastMove: { from, to } });
 
-  if (isSolved(state.bottles, state.levelDef.capacity)) {
-    setTimeout(onLevelSolved, 450);
-  }
+  return isSolved(state.bottles, state.levelDef.capacity);
 }
 
 function undo() {
@@ -178,7 +212,7 @@ function undo() {
     BV.setSelected(bottleEls[state.selectedIndex], false);
     state.selectedIndex = null;
   }
-  bottleEls = BV.renderBoard($('board'), state.bottles, state.levelDef.capacity, handleBottleClick);
+  bottleEls = renderBoardNow();
   updateMovesBanner();
   updateUndoButtonState();
   audio.buttonClick();
@@ -198,7 +232,7 @@ function magicUndo() {
     steps++;
   }
   if (state.selectedIndex !== null) state.selectedIndex = null;
-  bottleEls = BV.renderBoard($('board'), state.bottles, state.levelDef.capacity, handleBottleClick);
+  bottleEls = renderBoardNow();
   updateMovesBanner();
   updateUndoButtonState();
   updateCoinsDisplays();
@@ -220,7 +254,7 @@ function confirmRestart() {
   state.colorBreakArmed = false;
   state.colorVisionPickMode = false;
   state.powerFlags = { extraBottleUsed: false, colorBreakUsed: false, magicShuffleUsed: false };
-  bottleEls = BV.renderBoard($('board'), state.bottles, state.levelDef.capacity, handleBottleClick);
+  bottleEls = renderBoardNow();
   updateMovesBanner();
   updateUndoButtonState();
   audio.buttonClick();
@@ -312,7 +346,7 @@ function usePower(id) {
     state.bottles = shuffleRemaining(state.bottles, state.levelDef.capacity);
     state.history = [];
     state.selectedIndex = null;
-    bottleEls = BV.renderBoard($('board'), state.bottles, state.levelDef.capacity, handleBottleClick);
+    bottleEls = renderBoardNow();
     updateMovesBanner();
     updateUndoButtonState();
     Popups.toast('The puzzle has been magically reshuffled!');
@@ -322,7 +356,7 @@ function usePower(id) {
 function addExtraBottle() {
   state.powerFlags.extraBottleUsed = true;
   state.bottles.push([]);
-  bottleEls = BV.renderBoard($('board'), state.bottles, state.levelDef.capacity, handleBottleClick);
+  bottleEls = renderBoardNow();
   Popups.toast('A temporary bottle has appeared!');
 }
 
@@ -371,9 +405,10 @@ function resolveColorVisionPick(idx) {
 
 // ---------- Level complete ----------
 
+const PRAISE = ['Magical!', 'Brilliant!', 'Spellbinding!', 'Amazing!', 'Perfect!'];
+
 function onLevelSolved() {
-  audio.levelComplete();
-  BV.celebrationBurst($('confetti-layer'));
+  BV.playVictoryHop(bottleEls);
 
   const { level, parMoves } = state.levelDef;
   const stars = starsForMoves(state.movesCount, parMoves);
@@ -384,12 +419,22 @@ function onLevelSolved() {
   track('level_complete', { level, moves: state.movesCount, stars });
   updateCoinsDisplays();
 
+  const best = save.completedLevels[level];
+  const word = stars === 3 ? (Math.random() < 0.5 ? 'Perfect!' : 'Magical!') : PRAISE[Math.floor(Math.random() * PRAISE.length)];
   setTimeout(() => {
-    audio.star();
-    audio.coin();
-    const best = save.completedLevels[level];
-    Popups.renderLevelComplete({ stars, moves: state.movesCount, best: best.bestMoves, coins: coinsEarned });
-  }, 250);
+    audio.levelComplete();
+    Popups.showWinBurst(word);
+    BV.confettiCannon($('confetti-layer'));
+  }, 450);
+  setTimeout(() => {
+    Popups.hideWinBurst();
+    Popups.renderLevelComplete({
+      stars, moves: state.movesCount, best: best.bestMoves, coins: coinsEarned,
+      onLetter: (i) => audio.letterPop(i),
+      onStar: (i) => audio.starLand(i),
+      onTick: () => audio.tick(),
+    });
+  }, 2100);
 }
 
 // ---------- Share ----------

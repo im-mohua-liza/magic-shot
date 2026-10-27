@@ -21,16 +21,59 @@ export function toast(message) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
 }
 
-export function renderLevelComplete({ stars, moves, best, coins }) {
+// Big praise word over a dimmed board, while the confetti flies.
+export function showWinBurst(word) {
+  const el = document.getElementById('win-burst');
+  el.querySelector('.win-word').innerHTML = [...word]
+    .map((ch, i) => `<span style="animation-delay:${i * 45}ms">${ch}</span>`).join('');
+  el.classList.add('show');
+}
+
+export function hideWinBurst() {
+  document.getElementById('win-burst').classList.remove('show');
+}
+
+const winTimers = [];
+
+export function renderLevelComplete({ stars, moves, best, coins, onLetter, onStar, onTick }) {
+  winTimers.forEach(clearTimeout);
+  winTimers.length = 0;
+  const later = (fn, ms) => winTimers.push(setTimeout(fn, ms));
+
+  // Title letters pop in one by one.
+  const title = document.querySelector('#overlay-complete h2');
+  const text = title.dataset.text || title.textContent;
+  title.dataset.text = text;
+  title.innerHTML = [...text]
+    .map((ch, i) => `<span class="pop-letter" style="animation-delay:${180 + i * 45}ms">${ch === ' ' ? '&nbsp;' : ch}</span>`).join('');
+  if (onLetter) [...text].forEach((ch, i) => { if (ch !== ' ') later(() => onLetter(i), 180 + i * 45); });
+
+  // Earned stars fly in with a ring of sparkles.
+  const starStart = 260 + text.length * 45;
   const starEls = document.querySelectorAll('#overlay-complete .star');
-  starEls.forEach((s) => s.classList.remove('earned'));
+  starEls.forEach((s) => s.classList.remove('earned', 'landed'));
   starEls.forEach((s, i) => {
     if (i < stars) {
-      setTimeout(() => s.classList.add('earned'), 250 + i * 220);
+      later(() => {
+        s.classList.add('earned', 'landed');
+        if (onStar) onStar(i);
+      }, starStart + i * 330);
     }
   });
+
+  // Coins count up.
+  const coinEl = document.getElementById('complete-coins');
+  coinEl.textContent = '+0 Coins';
+  const countStart = starStart + Math.max(1, stars) * 330 + 100;
+  const steps = 14;
+  for (let k = 1; k <= steps; k++) {
+    later(() => {
+      coinEl.textContent = `+${Math.round((coins * k) / steps)} Coins`;
+      if (onTick) onTick();
+    }, countStart + k * 45);
+  }
+
   document.getElementById('complete-moves').textContent = `Moves: ${moves} • Best: ${best}`;
-  document.getElementById('complete-coins').textContent = `+${coins} Coins`;
   show('overlay-complete');
 }
 

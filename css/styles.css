@@ -226,7 +226,7 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
   transition: transform 0.18s cubic-bezier(.34,1.56,.64,1);
   filter: drop-shadow(0 6px 10px rgba(0,0,0,0.4));
 }
-.bottle.selected { transform: translateY(-16px); }
+.bottle.selected { transform: translateY(-18px); }
 .bottle.shake { animation: shake 0.4s ease; }
 .bottle.hint-glow .bottle-body { animation: hintPulse 0.9s ease-in-out infinite; }
 .bottle.color-vision-glow .bottle-body { box-shadow: 0 0 0 3px var(--gold), 0 0 22px 6px var(--gold); }
@@ -747,3 +747,193 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* ---------- SHARE ---------- */
 .share-btn { display: block; margin: -4px auto 14px; padding: 9px 20px; }
+
+/* ---------- POUR, BOTTLE-COMPLETE AND WIN EFFECTS ---------- */
+.bottle-slot.pouring { z-index: 30; }
+.bottle.flying { transition: none; }
+.pour-stream { width: 7px; border-radius: 4px; box-shadow: 0 0 8px 1px currentColor; opacity: 0.95; }
+
+/* Bubbles that rise through the liquid while it fills. */
+.fizz {
+  position: absolute;
+  border: 1.5px solid;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.25);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Ring of light that sweeps up a bottle when you pick it. */
+.select-swirl {
+  position: absolute;
+  left: -12px; right: -12px; bottom: 6px;
+  height: 30px;
+  pointer-events: none;
+  z-index: 3;
+}
+.select-swirl svg { width: 100%; height: 100%; overflow: visible; }
+.select-swirl ellipse {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 150 70;
+  filter: drop-shadow(0 0 4px #fff) drop-shadow(0 0 8px var(--accent-2));
+}
+
+/* Crossed beams of light sweeping up a finished bottle. */
+.shine-sweep {
+  position: absolute;
+  left: -20%; right: -20%; top: 0;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+  background:
+    linear-gradient(150deg, transparent 38%, rgba(255,255,255,0.95) 47%, transparent 56%),
+    linear-gradient(30deg, transparent 38%, rgba(255,255,255,0.75) 47%, transparent 56%);
+  mix-blend-mode: screen;
+}
+
+/* Magic cap that pops onto a finished bottle. */
+.bottle-cap {
+  display: none;
+  position: absolute;
+  top: -9px; left: 50%;
+  transform: translate(-50%, 0);
+  width: 34px; height: 15px;
+  border-radius: 5px 5px 3px 3px;
+  background: linear-gradient(180deg, #fff6c9, #ffd93d 40%, #d99a00);
+  box-shadow: 0 2px 0 #9c6a00, 0 0 12px 2px var(--cap-glow, #ffd93d);
+  z-index: 4;
+}
+.bottle-cap::after {
+  content: '✦';
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -54%);
+  font-size: 11px;
+  line-height: 1;
+  color: #fff;
+  text-shadow: 0 0 6px var(--cap-glow, #fff);
+}
+.bottle.complete .bottle-cap { display: block; }
+.bottle.complete .bottle-body { box-shadow: inset 0 0 14px rgba(255,255,255,0.12), 0 0 14px -2px var(--cap-glow, transparent); }
+.board.bottle-tube .bottle-cap { width: 58px; height: 11px; top: -6px; }
+.board.bottle-flask .bottle-cap { width: 28px; top: -8px; }
+.board.bottle-crystal .bottle-cap { width: 24px; height: 13px; top: -13px; }
+
+/* Sparkle stars that burst from a finished bottle's cap. */
+.spark-star {
+  position: fixed;
+  width: 11px; height: 11px;
+  background: currentColor;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  pointer-events: none;
+  z-index: 60;
+  filter: drop-shadow(0 0 4px currentColor);
+}
+
+/* Win: dimmed board, big praise word with turning light rays. */
+.win-burst {
+  position: absolute;
+  inset: 0;
+  z-index: 44;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(5,4,13,0.62);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+  overflow: hidden;
+}
+.win-burst.show { opacity: 1; }
+.win-burst::before {
+  content: '';
+  position: absolute;
+  width: 620px; height: 620px;
+  left: 50%; top: 50%;
+  margin: -310px 0 0 -310px;
+  background: repeating-conic-gradient(from 0deg, rgba(255,217,61,0.18) 0deg 10deg, transparent 10deg 24deg);
+  -webkit-mask: radial-gradient(circle, #000 15%, transparent 65%);
+  mask: radial-gradient(circle, #000 15%, transparent 65%);
+  animation: raysTurn 8s linear infinite;
+}
+.win-word {
+  position: relative;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 56px;
+  letter-spacing: 1px;
+  color: #ffe36b;
+  text-shadow: 0 4px 0 #b4560a, 0 6px 0 #6b2a00, 0 0 26px rgba(255,200,60,0.75);
+  -webkit-text-stroke: 1.5px #7a3600;
+}
+.win-burst.show .win-word span {
+  display: inline-block;
+  animation: wordPop 0.55s cubic-bezier(.34,1.7,.5,1) backwards;
+}
+@keyframes wordPop {
+  0% { transform: translateY(40px) scale(0.2) rotate(-12deg); opacity: 0; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes raysTurn { to { transform: rotate(360deg); } }
+
+.confetti-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* Win card: letters pop, stars land with a ring and rays. */
+#overlay-complete h2 {
+  background: none;
+  -webkit-background-clip: border-box; background-clip: border-box;
+  color: #fff;
+  text-shadow: 0 3px 0 #7a3cc9, 0 0 18px rgba(255,143,224,0.6);
+}
+#overlay-complete.show .pop-letter {
+  display: inline-block;
+  animation: letterPop 0.42s cubic-bezier(.34,1.8,.5,1) backwards;
+}
+@keyframes letterPop {
+  0% { transform: scale(0) translateY(10px); opacity: 0; }
+  100% { transform: none; opacity: 1; }
+}
+.star { position: relative; display: inline-block; }
+.star.landed { animation: starLand 0.6s cubic-bezier(.3,1.6,.5,1); }
+.star.landed::before {
+  content: '';
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 90px; height: 90px;
+  margin: -45px 0 0 -45px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(rgba(255,217,61,0.35) 0deg 12deg, transparent 12deg 30deg);
+  -webkit-mask: radial-gradient(circle, #000 20%, transparent 68%);
+  mask: radial-gradient(circle, #000 20%, transparent 68%);
+  z-index: -1;
+  animation: raysTurn 6s linear infinite, fadeIn 0.4s ease;
+}
+.star.landed::after {
+  content: '';
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 20px; height: 20px;
+  margin: -10px 0 0 -10px;
+  border-radius: 50%;
+  border: 3px dotted #fff3a8;
+  opacity: 0;
+  animation: ringBurst 0.7s ease-out;
+}
+@keyframes starLand {
+  0% { transform: scale(3) rotate(-160deg); opacity: 0; }
+  70% { transform: scale(0.9) rotate(8deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+@keyframes ringBurst {
+  0% { transform: scale(0.4); opacity: 1; }
+  100% { transform: scale(4.2); opacity: 0; }
+}
+@keyframes fadeIn { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .win-burst::before, .star.landed::before { animation: none; }
+  .win-burst.show .win-word span, #overlay-complete.show .pop-letter, .star.landed { animation: none; }
+}
