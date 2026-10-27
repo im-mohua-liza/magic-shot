@@ -744,3 +744,6 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .style-preview .bottle { transform: scale(0.58); transform-origin: bottom center; filter: none; }
 .swatches { height: 92px; display: grid; grid-template-columns: repeat(4, 22px); gap: 7px; align-content: center; justify-content: center; }
 .swatch { width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 2px 4px rgba(255,255,255,0.35), 0 0 6px rgba(0,0,0,0.3); }
+
+/* ---------- SHARE ---------- */
+.share-btn { display: block; margin: -4px auto 14px; padding: 9px 20px; }

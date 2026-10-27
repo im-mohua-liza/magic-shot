@@ -17,6 +17,7 @@ let save = loadSave();
 let state = null; // active level runtime state
 let bottleEls = [];
 let confirmingReset = false;
+let lastResult = null; // { level, moves, stars } for the Share button
 let resetConfirmTimer = null;
 
 const $ = (id) => document.getElementById(id);
@@ -339,6 +340,7 @@ function onLevelSolved() {
   const coinsEarned = Popups.computeCoinsEarned(stars);
   addCoins(save, coinsEarned);
   recordLevelResult(save, level, stars, state.movesCount);
+  lastResult = { level, moves: state.movesCount, stars };
   updateCoinsDisplays();
 
   setTimeout(() => {
@@ -347,6 +349,48 @@ function onLevelSolved() {
     const best = save.completedLevels[level];
     Popups.renderLevelComplete({ stars, moves: state.movesCount, best: best.bestMoves, coins: coinsEarned });
   }, 250);
+}
+
+// ---------- Share ----------
+
+const GAME_URL = 'https://stratos.games/play/im-mohua-liza/';
+
+function copyText(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    return navigator.clipboard.writeText(text).then(() => true, () => legacyCopy(text));
+  }
+  return Promise.resolve(legacyCopy(text));
+}
+
+function legacyCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  ta.remove();
+  return ok;
+}
+
+async function shareResult() {
+  if (!lastResult) return;
+  audio.buttonClick();
+  const { level, moves, stars } = lastResult;
+  const text = `I beat level ${level} of Magic Shot in ${moves} moves with ${stars} star${stars === 1 ? '' : 's'}! Can you beat me?`;
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: 'Magic Shot', text, url: GAME_URL });
+      return;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return; // player closed the share sheet
+    }
+  }
+  const ok = await copyText(`${text} ${GAME_URL}`);
+  Popups.toast(ok ? 'Copied! Paste it to a friend' : 'Could not copy, try again');
 }
 
 // ---------- Settings ----------
@@ -512,6 +556,7 @@ export function init() {
   $('btn-power').addEventListener('click', openPowersMenu);
   $('btn-powers-close').addEventListener('click', () => Popups.hide('overlay-powers'));
 
+  $('btn-share').addEventListener('click', shareResult);
   $('btn-replay').addEventListener('click', () => { Popups.hide('overlay-complete'); startLevel(state.levelDef.level); });
   $('btn-next').addEventListener('click', () => { Popups.hide('overlay-complete'); startLevel(state.levelDef.level + 1); });
 
