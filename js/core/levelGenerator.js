@@ -131,7 +131,7 @@ export function generateDailyLevel(dateKey) {
     numColors: 7,
     numEmpty: 2,
     mystery: true,
-    meta: { level: 0, daily: dateKey, world: `Daily Puzzle · ${label}`, worldIndex: (y * 372 + m * 31 + d) % WORLDS.length },
+    meta: { level: 0, daily: dateKey, world: label, worldIndex: (y * 372 + m * 31 + d) % WORLDS.length },
   });
 }
 
