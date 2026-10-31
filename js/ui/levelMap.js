@@ -1,4 +1,4 @@
-import { worldLabelForLevel } from '../core/levelGenerator.js';
+import { worldLabelForLevel, isMysteryLevel } from '../core/levelGenerator.js';
 
 export function renderLevelMap(container, save, onSelectLevel) {
   container.innerHTML = '';
@@ -41,6 +41,10 @@ export function renderLevelMap(container, save, onSelectLevel) {
     if (completed) node.classList.add('completed');
     if (current && !completed) node.classList.add('current');
     if (locked) node.innerHTML = '🔒';
+    if (isMysteryLevel(level)) {
+      node.classList.add('mystery');
+      node.title = 'Mystery level: hidden layers';
+    }
 
     if (!locked) node.addEventListener('click', () => onSelectLevel(level));
 

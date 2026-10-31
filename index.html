@@ -15,10 +15,15 @@
     <div class="menu-sub">A magical liquid-sorting puzzle</div>
     <div class="menu-orb"></div>
     <button id="btn-play" class="primary-btn">PLAY</button>
+    <button id="btn-daily-puzzle" class="daily-puzzle-btn">
+      <span class="dp-icon">📅</span>
+      <span class="dp-text"><b>Daily Puzzle</b><small id="daily-puzzle-sub">New puzzle every day</small></span>
+    </button>
     <div class="menu-footer-row">
       <button id="btn-daily" class="secondary-btn">🎁 Daily Reward</button>
-      <button id="btn-settings-menu" class="secondary-btn">⚙ Settings</button>
+      <button id="btn-trophies" class="secondary-btn">🏆 Trophies <span id="trophy-count" class="trophy-count">0/14</span></button>
       <button id="btn-styles" class="secondary-btn">🎨 Styles</button>
+      <button id="btn-settings-menu" class="secondary-btn">⚙ Settings</button>
     </div>
   </section>
 
@@ -77,6 +82,7 @@
         <span class="star" data-star="3">★</span>
       </div>
       <div class="stat-line" id="complete-moves">Moves: 0 &nbsp;•&nbsp; Best: 0</div>
+      <div class="complete-note" id="complete-note" hidden></div>
       <div class="coin-earn" id="complete-coins">+50 Coins</div>
       <button id="btn-share" class="secondary-btn share-btn">📤 Share my score</button>
       <div class="modal-actions">
@@ -164,6 +170,33 @@
       <div class="styles-grid" id="styles-bottles"></div>
       <h3 class="styles-head">Colours</h3>
       <div class="styles-grid" id="styles-colors"></div>
+    </div>
+  </div>
+
+  <!-- MYSTERY LEVEL INTRO (first time only) -->
+  <div id="overlay-mystery" class="overlay">
+    <div class="modal">
+      <h2 style="font-size:22px;">Mystery Potions!</h2>
+      <div class="mystery-demo">
+        <div class="bottle"><div class="bottle-neck"></div><div class="bottle-body">
+          <div class="liquid-slot filled top-surface" style="order:0;background:linear-gradient(135deg,#ffb37a,#ff5b3d)"></div>
+          <div class="liquid-slot filled mystery" style="order:1"></div>
+          <div class="liquid-slot filled mystery" style="order:2"></div>
+          <div class="liquid-slot filled mystery" style="order:3"></div>
+        </div></div>
+      </div>
+      <p class="stat-line">Some layers are hidden. Pour off the colour on top to see what's underneath.</p>
+      <button id="btn-mystery-ok" class="primary-btn" style="width:100%;margin-top:8px;">GOT IT</button>
+    </div>
+  </div>
+
+  <!-- TROPHIES -->
+  <div id="overlay-trophies" class="overlay">
+    <div class="modal trophies-modal">
+      <button class="icon-btn close-x" id="btn-trophies-close">✕</button>
+      <h2 style="font-size:20px;">Trophies</h2>
+      <p class="stat-line" id="trophies-summary">0 earned</p>
+      <div id="trophies-list" class="trophies-list"></div>
     </div>
   </div>
 

@@ -35,15 +35,14 @@ export function hideWinBurst() {
 
 const winTimers = [];
 
-export function renderLevelComplete({ stars, moves, best, coins, onLetter, onStar, onTick }) {
+export function renderLevelComplete({ stars, moves, best, coins, title: heading, note, nextLabel, onLetter, onStar, onTick }) {
   winTimers.forEach(clearTimeout);
   winTimers.length = 0;
   const later = (fn, ms) => winTimers.push(setTimeout(fn, ms));
 
   // Title letters pop in one by one.
   const title = document.querySelector('#overlay-complete h2');
-  const text = title.dataset.text || title.textContent;
-  title.dataset.text = text;
+  const text = heading || 'LEVEL COMPLETE!';
   title.innerHTML = [...text]
     .map((ch, i) => `<span class="pop-letter" style="animation-delay:${180 + i * 45}ms">${ch === ' ' ? '&nbsp;' : ch}</span>`).join('');
   if (onLetter) [...text].forEach((ch, i) => { if (ch !== ' ') later(() => onLetter(i), 180 + i * 45); });
@@ -74,6 +73,10 @@ export function renderLevelComplete({ stars, moves, best, coins, onLetter, onSta
   }
 
   document.getElementById('complete-moves').textContent = `Moves: ${moves} • Best: ${best}`;
+  const noteEl = document.getElementById('complete-note');
+  noteEl.textContent = note || '';
+  noteEl.hidden = !note;
+  document.getElementById('btn-next').textContent = nextLabel || 'NEXT';
   show('overlay-complete');
 }
 

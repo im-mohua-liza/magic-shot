@@ -38,7 +38,7 @@ export function createBottleElement(index, capacity) {
   return wrap;
 }
 
-export function renderBoard(container, bottles, capacity, onBottleClick) {
+export function renderBoard(container, bottles, capacity, onBottleClick, hidden = []) {
   container.innerHTML = '';
   const elements = bottles.map((_, i) => {
     const el = createBottleElement(i, capacity);
@@ -46,7 +46,7 @@ export function renderBoard(container, bottles, capacity, onBottleClick) {
     container.appendChild(el);
     return el.querySelector('.bottle');
   });
-  bottles.forEach((b, i) => syncBottleSlots(elements[i], b, capacity));
+  bottles.forEach((b, i) => syncBottleSlots(elements[i], b, capacity, hidden[i] || 0));
   return elements;
 }
 
@@ -55,15 +55,20 @@ export function isBottleComplete(bottleData, capacity) {
 }
 
 // Sync the fill state of a bottle's slots to match its data, no animation.
-export function syncBottleSlots(bottleEl, bottleData, capacity) {
+// The bottom `hiddenCount` layers are mystery layers: shown as "?" until uncovered.
+export function syncBottleSlots(bottleEl, bottleData, capacity, hiddenCount = 0) {
   const done = isBottleComplete(bottleData, capacity);
   bottleEl.classList.toggle('complete', done);
   if (done) bottleEl.querySelector('.bottle-cap').style.setProperty('--cap-glow', colorInfo(bottleData[0]).glow);
 
   const slots = bottleEl.querySelectorAll('.liquid-slot');
   slots.forEach((slot, i) => {
-    slot.classList.remove('pop-in', 'pop-out', 'top-surface');
-    if (i < bottleData.length) {
+    slot.classList.remove('pop-in', 'pop-out', 'top-surface', 'mystery');
+    if (i < hiddenCount && i < bottleData.length) {
+      slot.classList.add('filled', 'mystery');
+      slot.style.background = '';
+      slot.style.color = '';
+    } else if (i < bottleData.length) {
       const info = colorInfo(bottleData[i]);
       slot.classList.add('filled');
       slot.style.background = `linear-gradient(135deg, ${info.light}, ${info.base})`;
@@ -74,6 +79,38 @@ export function syncBottleSlots(bottleEl, bottleData, capacity) {
       slot.style.background = 'transparent';
     }
   });
+}
+
+// A mystery layer flips over to show its colour, with a puff of sparkles.
+export function playReveal(bottleEl, slotIndex, colorId) {
+  const slot = bottleEl.querySelectorAll('.liquid-slot')[slotIndex];
+  if (!slot || reduceMotion()) return;
+  const info = colorInfo(colorId);
+  slot.animate(
+    [
+      { transform: 'scaleX(0.1)', filter: 'brightness(2.2)' },
+      { transform: 'scaleX(1.12)', filter: 'brightness(1.4)', offset: 0.6 },
+      { transform: 'scaleX(1)', filter: 'brightness(1)' },
+    ],
+    { duration: 420, easing: 'cubic-bezier(.34,1.56,.64,1)' }
+  );
+  const r = slot.getBoundingClientRect();
+  for (let i = 0; i < 8; i++) {
+    const s = document.createElement('div');
+    s.className = 'spark-star';
+    s.style.left = `${r.left + r.width / 2}px`;
+    s.style.top = `${r.top + r.height / 2}px`;
+    s.style.color = i % 2 ? '#ffffff' : info.glow;
+    document.body.appendChild(s);
+    const a = (Math.PI * 2 * i) / 8;
+    s.animate(
+      [
+        { transform: 'translate(-50%,-50%) scale(0.2)', opacity: 1 },
+        { transform: `translate(calc(-50% + ${Math.cos(a) * 30}px), calc(-50% + ${Math.sin(a) * 22}px)) scale(0.8) rotate(160deg)`, opacity: 0 },
+      ],
+      { duration: 520, easing: 'ease-out' }
+    ).onfinish = () => s.remove();
+  }
 }
 
 export function setSelected(bottleEl, on) {

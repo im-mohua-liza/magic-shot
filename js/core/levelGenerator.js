@@ -92,11 +92,51 @@ function dealCandidate(numColors, numEmpty, rng) {
   return shuffle(bottles, rng);
 }
 
+// Mystery levels: every 3rd level from level 9 hides all but the top layer of each bottle.
+export function isMysteryLevel(level) {
+  return level >= 9 && level % 3 === 0;
+}
+
+// How many bottom layers start hidden in each bottle (all but the top one).
+export function startingHidden(bottles, capacity) {
+  return bottles.map((b) => (isSolved([b], capacity) ? 0 : Math.max(0, b.length - 1)));
+}
+
 // Generates a validated, guaranteed-solvable level. Deterministic per level number.
 export function generateLevel(level) {
-  const rng = mulberry32(hashSeed(level));
-  let { numColors, numEmpty } = difficultyForLevel(level);
+  const { numColors, numEmpty } = difficultyForLevel(level);
+  return buildLevel({
+    seed: hashSeed(level),
+    numColors,
+    numEmpty,
+    mystery: isMysteryLevel(level),
+    meta: { level, world: worldLabelForLevel(level), worldIndex: worldIndexForLevel(level) },
+  });
+}
 
+// Today's date as a number like 20261031 (player's local day).
+export function todayKey(d = new Date()) {
+  return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+}
+
+// One Daily Puzzle per day: same puzzle for every player on that date, always a mystery.
+export function generateDailyLevel(dateKey) {
+  const y = Math.floor(dateKey / 10000);
+  const m = Math.floor(dateKey / 100) % 100;
+  const d = dateKey % 100;
+  const date = new Date(y, m - 1, d);
+  const label = date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  return buildLevel({
+    seed: hashSeed((dateKey ^ 0x5bd1e995) >>> 0),
+    numColors: 7,
+    numEmpty: 2,
+    mystery: true,
+    meta: { level: 0, daily: dateKey, world: `Daily Puzzle · ${label}`, worldIndex: (y * 372 + m * 31 + d) % WORLDS.length },
+  });
+}
+
+function buildLevel({ seed, numColors, numEmpty, mystery, meta }) {
+  const rng = mulberry32(seed);
   const maxOuterAttempts = 4;
   for (let outer = 0; outer < maxOuterAttempts; outer++) {
     const attempts = 12;
@@ -112,12 +152,12 @@ export function generateLevel(level) {
     }
     if (best) {
       return {
-        level,
-        world: worldLabelForLevel(level),
-        worldIndex: worldIndexForLevel(level),
+        ...meta,
         capacity: CAPACITY,
         colors: paletteSlice(numColors).map((c) => c.id),
         bottles: best.candidate,
+        hidden: mystery ? startingHidden(best.candidate, CAPACITY) : best.candidate.map(() => 0),
+        mystery,
         parMoves: best.solution.length,
       };
     }
@@ -126,7 +166,7 @@ export function generateLevel(level) {
   }
 
   // Last-resort guaranteed-solvable fallback: fully sorted-but-split trivial puzzle.
-  return trivialFallbackLevel(level, numColors);
+  return { ...trivialFallbackLevel(meta.level, numColors), ...meta };
 }
 
 function trivialFallbackLevel(level, numColors) {
@@ -146,6 +186,8 @@ function trivialFallbackLevel(level, numColors) {
     capacity: CAPACITY,
     colors,
     bottles,
+    hidden: bottles.map(() => 0),
+    mystery: false,
     parMoves: 2,
   };
 }
@@ -183,15 +225,17 @@ export function shuffleRemaining(bottles, capacity, seedBump = 0) {
 }
 
 // Star thresholds derived from the solver's optimal move count.
-export function starThresholds(parMoves) {
+// Mystery levels get some slack: the solver sees the hidden layers, the player can't.
+export function starThresholds(parMoves, mystery = false) {
+  const three = mystery ? parMoves + Math.ceil(parMoves * 0.3) : parMoves;
   return {
-    three: parMoves,
-    two: parMoves + Math.ceil(parMoves * 0.5) + 2,
+    three,
+    two: three + Math.ceil(parMoves * 0.5) + 2,
   };
 }
 
-export function starsForMoves(movesUsed, parMoves) {
-  const t = starThresholds(parMoves);
+export function starsForMoves(movesUsed, parMoves, mystery = false) {
+  const t = starThresholds(parMoves, mystery);
   if (movesUsed <= t.three) return 3;
   if (movesUsed <= t.two) return 2;
   return 1;

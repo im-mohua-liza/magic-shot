@@ -208,6 +208,17 @@ class AudioManager {
     this._tone({ freq: 900, sweepTo: 1400, duration: 0.16, type: 'sine', gain: 0.13 });
   }
 
+  // A hidden mystery layer flips over and shows its colour.
+  reveal() {
+    this._tone({ freq: 420, sweepTo: 1260, duration: 0.18, type: 'triangle', gain: 0.09 });
+    this._bell(1568, 0.1, 0.07, 0.6);
+  }
+
+  // Trophy earned: rising three-note chime.
+  trophy() {
+    [784, 988, 1319].forEach((f, i) => this._bell(f, i * 0.09, 0.09, 0.8));
+  }
+
   coin() {
     this._tone({ freq: 988, duration: 0.08, type: 'square', gain: 0.1 });
     this._tone({ freq: 1319, duration: 0.1, type: 'square', gain: 0.1, delay: 0.06 });
