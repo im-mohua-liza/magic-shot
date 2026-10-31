@@ -11,6 +11,7 @@ import { track, offerReward } from './core/stratosHooks.js';
 import * as Popups from './ui/popups.js';
 import { renderLevelMap } from './ui/levelMap.js';
 import { tutorial } from './ui/tutorial.js';
+import { startIntro, stopIntro } from './ui/intro.js';
 import { setWorldScene } from './ui/worldScene.js';
 import { TROPHIES, trophyProgress, checkTrophies } from './core/trophies.js';
 import { BOTTLE_STYLES, COLOR_SETS, ensureStyles, findItem, applyStyles } from './core/styles.js';
@@ -775,6 +776,26 @@ function updateDailyButton() {
   $('btn-daily-puzzle').classList.toggle('done', done);
 }
 
+// ---------- How to Play intro (new players) ----------
+
+function openIntro() {
+  Popups.show('overlay-intro');
+  // Wait for the popup's grow-in so the scene measures its bottles at full size.
+  setTimeout(() => startIntro($('intro-stage'), $('intro-caption'), $('intro-dots')), 400);
+}
+
+function closeIntro(play) {
+  Popups.hide('overlay-intro');
+  stopIntro($('intro-stage'));
+  save.introSeen = true;
+  writeSave(save);
+  if (play) {
+    audio.unlock();
+    audio.buttonClick();
+    startLevel(1);
+  }
+}
+
 // ---------- Wiring ----------
 
 export function init() {
@@ -786,6 +807,8 @@ export function init() {
   $('btn-daily-puzzle').addEventListener('click', () => { audio.unlock(); audio.buttonClick(); startDaily(); });
   $('btn-trophies').addEventListener('click', () => { audio.unlock(); audio.buttonClick(); openTrophies(); });
   $('btn-trophies-close').addEventListener('click', () => Popups.hide('overlay-trophies'));
+  $('btn-intro-skip').addEventListener('click', () => closeIntro(false));
+  $('btn-intro-play').addEventListener('click', () => closeIntro(true));
   $('btn-mystery-ok').addEventListener('click', () => {
     save.mysterySeen = true;
     writeSave(save);
@@ -835,6 +858,8 @@ export function init() {
   applyStyles(save);
 
   goToMenu();
+  // Brand-new players see the animated How to Play first.
+  if (!save.introSeen && Object.keys(save.completedLevels).length === 0) openIntro();
   // Players who already have progress get the trophies they've earned.
   setTimeout(awardTrophies, 600);
 }

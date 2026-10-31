@@ -12,6 +12,7 @@ export function defaultSave() {
     dailyReward: { lastClaimISO: null, streak: 0 },
     tutorialSeen: false,
     mysterySeen: false,
+    introSeen: false,
     dailyPuzzle: { lastDoneKey: null, streak: 0, bestStreak: 0, todayBest: null },
     stats: { mysteryWon: 0, dailyWon: 0, cleanWins: 0 },
     trophies: [], // ids of trophies already earned (and paid out)
